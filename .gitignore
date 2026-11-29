@@ -1,6 +1,24 @@
 .env
 .env.*
 !.env.example
+!.env.production.example
+.npmrc
+.aws/
+.cloudflared/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.log
+*.sql.gz
+*.dump
+*.bak
+backup/
+backups/
+secrets/
+/private-assets/
+/frontend/public/images/archive-pavilion.jpg
 
 /AGENTS.md
 /PROGRESS.md
