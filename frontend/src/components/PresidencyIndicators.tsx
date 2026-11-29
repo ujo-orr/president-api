@@ -19,7 +19,7 @@ function RadarChart({ scores }: { scores: DisplayScore[] }) {
   const points = scores.map(({ score }, index) => position(index, radius * score / maximumScore))
 
   return (
-    <svg className="presidency-radar" viewBox="0 0 420 330" role="img" aria-labelledby="presidency-radar-title presidency-radar-description">
+    <svg className="presidency-radar" viewBox="0 0 420 330" role="img" aria-labelledby="presidency-radar-title" aria-describedby="presidency-radar-description">
       <title id="presidency-radar-title">재임 기간 6개 지표 레이더 차트</title>
       <desc id="presidency-radar-description">중심은 0점, 외곽은 10점입니다. 표시된 점수는 분야별 점수 목록에서도 확인할 수 있습니다.</desc>
       <g className="radar-grid">

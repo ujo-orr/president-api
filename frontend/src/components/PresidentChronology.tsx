@@ -56,41 +56,50 @@ export function PresidentChronology({ presidents }: { presidents: President[] })
     }
   }, [scrollPosition])
 
-  function navigateTrack(event: KeyboardEvent<HTMLElement>) {
+  function revealCard(card: HTMLAnchorElement) {
     const rail = scrollRegion.current
-    if (!rail || (event.target !== event.currentTarget && event.target !== rail)) return
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (!rail) return
 
-    switch (event.key) {
-      case 'Home':
-      case 'End':
-        rail.scrollLeft = event.key === 'Home' ? 0 : rail.scrollWidth - rail.clientWidth
-        break
-      case 'ArrowLeft':
-      case 'ArrowRight': {
-        const [first, second] = rail.querySelectorAll<HTMLElement>('.president-cards > li')
-        const step = first && second ? second.offsetLeft - first.offsetLeft : rail.clientWidth
-        rail.scrollLeft += event.key === 'ArrowRight' ? step : -step
-        break
-      }
-      default:
-        return
-    }
+    const { left, right } = card.getBoundingClientRect()
+    const railLeft = rail.getBoundingClientRect().left + rail.clientLeft
+    const railRight = railLeft + rail.clientWidth
+    if (left < railLeft) rail.scrollLeft += left - railLeft
+    else if (right > railRight) rail.scrollLeft += right - railRight
+  }
+
+  // 카드 링크의 키보드 초점 이동
+  function navigateTrack(event: KeyboardEvent<HTMLElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+
+    const cards = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement>('.president-card'))
+    const current = cards.findIndex((card) => card === event.target)
+    if (current === -1 && event.target !== event.currentTarget) return
+
+    const last = cards.length - 1
+    const step = event.key === 'ArrowRight' ? 1 : -1
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.min(last, Math.max(0, current + step))
+    const card = cards[next]
+    if (!card) return
     event.preventDefault()
+    if (card === document.activeElement) revealCard(card)
+    else card.focus({ preventScroll: true })
   }
 
   return (
     <section className="chronology container" id="chronology" aria-label="대통령 연대기" tabIndex={-1} ref={section}
       onKeyDown={navigateTrack}>
+      <h1 className="visually-hidden">대통령 연대기</h1>
       <div className="chronology-navigation">
-        <div className="chronology-scroll" role="region" tabIndex={0} aria-label="취임 순서대로 나열한 대통령 카드"
+        <div className="chronology-scroll" role="region" aria-label="취임 순서대로 나열한 대통령 카드"
           aria-keyshortcuts="ArrowLeft ArrowRight Home End" ref={scrollRegion}>
           <div className="chronology-track">
             <ol className="president-cards">
               {presidents.map((person, index) => (
                 <li key={person.id}>
                   <NavLink className="president-card" to={`/presidents/${person.id}`} viewTransition={typeof document.startViewTransition === 'function'}
-                    aria-label={`${person.name} 대통령 기록 보기`}>
+                    id={`chronology-card-${person.id}`} aria-label={`${person.name} 대통령 기록 보기`}
+                    onFocus={(event) => revealCard(event.currentTarget)}>
                     <PresidentPortrait person={person} loading={index < 3 ? 'eager' : 'lazy'} />
                     <div className="card-text">
                       <h2>{person.name}</h2>
