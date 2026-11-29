@@ -4,10 +4,8 @@ import { ArchiveLayout } from './components/ArchiveLayout'
 import { ArchiveDataError } from './components/ArchiveDataState'
 import { DelayedSkeleton, EvidenceSkeleton, PresidentPageSkeleton } from './components/ArchiveSkeletons'
 import { loadChronology, loadPresident } from './data/presidentApi'
-import { EvaluationPage } from './pages/EvaluationPage'
 import { HomeLoading, HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { PresidentPage } from './pages/PresidentPage'
 
 const router = createBrowserRouter([
   {
@@ -24,11 +22,12 @@ const router = createBrowserRouter([
         id: 'president',
         path: 'presidents/:id',
         loader: loadPresident,
-        Component: PresidentPage,
+        lazy: async () => ({ Component: (await import('./pages/PresidentPage')).PresidentPage }),
         HydrateFallback: () => <DelayedSkeleton><PresidentPageSkeleton /></DelayedSkeleton>,
         ErrorBoundary: ArchiveDataError,
       },
       {
+        id: 'president-evidence',
         path: 'presidents/:id/evaluation-methods',
         loader: loadPresident,
         HydrateFallback: () => <DelayedSkeleton><EvidenceSkeleton /></DelayedSkeleton>,
@@ -38,7 +37,7 @@ const router = createBrowserRouter([
           return { Component: PresidentEvaluationPage }
         },
       },
-      { path: 'evaluation-methods', Component: EvaluationPage },
+      { path: 'evaluation-methods', lazy: async () => ({ Component: (await import('./pages/EvaluationPage')).EvaluationPage }) },
       { path: '*', Component: NotFoundPage },
     ],
   },

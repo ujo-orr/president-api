@@ -63,6 +63,7 @@ export function ArchiveLayout({ pendingLocation }: { pendingLocation: Location |
         : matchPath('/presidents/:id', destination) ? PresidentPageSkeleton : null
     : null
   const president = useRouteLoaderData<typeof loadPresident>('president')?.person
+  const evidence = useRouteLoaderData<typeof loadPresident>('president-evidence')?.person
   const isHome = pathname === '/'
   const isChronology = isHome && hash === '#chronology'
   const isEvaluation = pathname === '/evaluation-methods'
@@ -76,13 +77,31 @@ export function ArchiveLayout({ pendingLocation }: { pendingLocation: Location |
   const main = useRef<HTMLElement>(null)
   const chronologyPosition = useRef(0)
 
+  useEffect(() => {
+    const archive = '대한민국 역대 대통령 데이터 아카이브'
+    let title = archive
+    if (president) title = president.name + ' 대통령 기록'
+    else if (evidence) title = evidence.name + ' 평가 근거'
+    else if (isChronology) title = '대통령 연대기'
+    else if (isEvaluation) title = '평가 기준 및 출처'
+    else if (!isHome) title = '기록을 표시할 수 없습니다'
+    document.title = title === archive ? archive : title + ' | ' + archive
+  }, [president, evidence, isChronology, isEvaluation, isHome])
+
   // 경로 전환 시 본문 초점과 연대기 앵커 처리
   useEffect(() => {
     if (hash) {
       const target = document.getElementById(hash.slice(1))
-      target?.focus({ preventScroll: true })
-      if (isChronology) window.scrollTo(0, 0)
-      else target?.scrollIntoView({ block: 'start' })
+      if (isChronology) {
+        const previousPresident = matchPath('/presidents/:id', previousPath.current)?.params.id
+        const card = previousPresident && document.getElementById(`chronology-card-${previousPresident}`)
+        const focusTarget = card || target
+        window.scrollTo(0, 0)
+        focusTarget?.focus({ preventScroll: true })
+      } else {
+        target?.focus({ preventScroll: true })
+        target?.scrollIntoView({ block: 'start' })
+      }
     } else if (previousPath.current !== pathname || wasChronology.current) {
       window.scrollTo(0, 0)
       main.current?.focus({ preventScroll: true })
@@ -93,11 +112,6 @@ export function ArchiveLayout({ pendingLocation }: { pendingLocation: Location |
 
   return (
     <div className={isHome ? 'site-shell site-shell--home' : 'site-shell'} data-page-slide={pageSlide}>
-      <a className="skip-link" href="#main" onClick={(event) => {
-        if (!isHome) return
-        event.preventDefault()
-        main.current?.focus({ preventScroll: true })
-      }}>본문 바로가기</a>
       {!isHome && <ArchiveHeader activePage={isEvaluation ? 'evaluation' : undefined} isPresidentDetail={Boolean(president)} />}
       <main className={isHome ? 'site-main site-main--home' : 'container site-main'} id="main" ref={main} tabIndex={-1}>
         <div className="archive-route-content" inert={Boolean(PendingSkeleton)}>
