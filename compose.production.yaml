@@ -1,0 +1,110 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: production
+    ports:
+      - "127.0.0.1:${ARCHIVE_PORT:-8088}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 64
+    cpus: 0.5
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    networks: [web]
+
+  backend:
+    build: &backend-build
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: production
+      SPRING_DATASOURCE_URL: &db-url jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-president_archive}
+      SPRING_DATASOURCE_USERNAME: archive_reader
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_READER_PASSWORD:?Set MYSQL_READER_PASSWORD}
+      ARCHIVE_PRESENCE_ALLOWED_ORIGIN: ${ARCHIVE_ORIGIN:?Set ARCHIVE_ORIGIN}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 128
+    cpus: 1.0
+    logging: *logging
+    networks: [web, database]
+
+  migrate:
+    build: *backend-build
+    environment:
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_DATASOURCE_URL: *db-url
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-archive_migrator}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 128
+    cpus: 1.0
+    logging: *logging
+    networks: [database]
+
+  mysql:
+    image: mysql:8.4.13.1@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-president_archive}
+      MYSQL_USER: ${MYSQL_USER:-archive_migrator}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_READER_PASSWORD: ${MYSQL_READER_PASSWORD:?Set MYSQL_READER_PASSWORD}
+    volumes:
+      - production-data:/var/lib/mysql
+      - ./deploy/mysql-reader.sh:/docker-entrypoint-initdb.d/10-reader.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_READER_PASSWORD\" mysql --protocol=TCP -h 127.0.0.1 -u archive_reader \"$$MYSQL_DATABASE\" -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    mem_limit: 768m
+    pids_limit: 128
+    cpus: 1.0
+    logging: *logging
+    networks: [database]
+
+volumes:
+  production-data:
+
+networks:
+  web:
+  database:
+    internal: true

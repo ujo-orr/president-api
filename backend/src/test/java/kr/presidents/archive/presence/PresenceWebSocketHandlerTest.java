@@ -14,7 +14,9 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PingMessage;
@@ -25,6 +27,11 @@ import org.springframework.web.socket.WebSocketSession;
 class PresenceWebSocketHandlerTest {
     private final PresenceWebSocketHandler handler = new PresenceWebSocketHandler();
 
+    @AfterEach
+    void shutdown() {
+        handler.shutdown();
+    }
+
     @Test
     void countsSameVisitorOnceUntilTheirLastSocketCloses() throws IOException {
         String visitorId = UUID.randomUUID().toString();
@@ -32,10 +39,15 @@ class PresenceWebSocketHandlerTest {
         WebSocketSession second = openSession("second", visitorId.toUpperCase(Locale.ROOT));
         WebSocketSession observer = openSession("observer");
         handler.afterConnectionEstablished(observer);
+        handler.publishUpdates();
         handler.afterConnectionEstablished(first);
+        handler.publishUpdates();
         handler.afterConnectionEstablished(second);
+        handler.publishUpdates();
         handler.afterConnectionClosed(first, CloseStatus.NORMAL);
+        handler.publishUpdates();
         handler.afterConnectionClosed(second, CloseStatus.NORMAL);
+        handler.publishUpdates();
 
         var updates = inOrder(observer);
         updates.verify(observer).sendMessage(count(1));
@@ -65,10 +77,14 @@ class PresenceWebSocketHandlerTest {
         WebSocketSession second = openSession("second");
         WebSocketSession sameId = openSession("second");
         handler.afterConnectionEstablished(first);
+        handler.publishUpdates();
         handler.afterConnectionEstablished(second);
+        handler.publishUpdates();
         handler.afterConnectionEstablished(sameId);
         handler.afterConnectionClosed(sameId, CloseStatus.NORMAL);
+        handler.publishUpdates();
         handler.afterConnectionClosed(second, CloseStatus.NORMAL);
+        handler.publishUpdates();
 
         var updates = inOrder(first);
         updates.verify(first).sendMessage(count(1));
@@ -85,7 +101,10 @@ class PresenceWebSocketHandlerTest {
         WebSocketSession failed = openSession("failed");
         doThrow(new IOException()).when(failed).sendMessage(any());
         handler.afterConnectionEstablished(first);
+        handler.publishUpdates();
         handler.afterConnectionEstablished(failed);
+        handler.publishUpdates();
+        handler.publishUpdates();
 
         var updates = inOrder(first);
         updates.verify(first).sendMessage(count(1));
@@ -97,21 +116,22 @@ class PresenceWebSocketHandlerTest {
     @Test
     void expiresUnresponsiveSessionAndKeepsSessionWithRecentPong() throws IOException {
         AtomicLong now = new AtomicLong();
-        var timedHandler = new PresenceWebSocketHandler(now::get);
+        try (var delivery = Executors.newVirtualThreadPerTaskExecutor()) {
+        var timedHandler = new PresenceWebSocketHandler(now::get, 128, delivery);
         WebSocketSession healthy = openSession("healthy");
         WebSocketSession silent = openSession("silent");
         timedHandler.afterConnectionEstablished(healthy);
         timedHandler.afterConnectionEstablished(silent);
 
         now.set(Duration.ofSeconds(20).toNanos());
-        timedHandler.checkConnections();
+        timedHandler.publishUpdates();
         verify(silent).sendMessage(new PingMessage());
         timedHandler.handlePongMessage(healthy, new PongMessage());
 
         now.set(Duration.ofSeconds(30).toNanos());
-        timedHandler.checkConnections();
+        timedHandler.publishUpdates();
         timedHandler.afterConnectionClosed(silent, CloseStatus.SERVER_ERROR);
-        verify(silent).close(CloseStatus.SERVER_ERROR);
+        verify(silent).close(CloseStatus.SESSION_NOT_RELIABLE);
         verify(healthy, never()).close(any());
         var updates = inOrder(healthy);
         updates.verify(healthy).sendMessage(new PingMessage());
@@ -119,6 +139,7 @@ class PresenceWebSocketHandlerTest {
         updates.verify(healthy).sendMessage(new PingMessage());
         updates.verify(healthy).sendMessage(count(1));
         updates.verifyNoMoreInteractions();
+        }
     }
 
     @Test
@@ -126,9 +147,12 @@ class PresenceWebSocketHandlerTest {
         WebSocketSession first = openSession("first");
         WebSocketSession failed = openSession("failed");
         handler.afterConnectionEstablished(first);
+        handler.publishUpdates();
         handler.afterConnectionEstablished(failed);
+        handler.publishUpdates();
         handler.handleTransportError(failed, new IOException());
         handler.afterConnectionClosed(failed, CloseStatus.SERVER_ERROR);
+        handler.publishUpdates();
 
         var updates = inOrder(first);
         updates.verify(first).sendMessage(count(1));
@@ -136,6 +160,36 @@ class PresenceWebSocketHandlerTest {
         updates.verify(first).sendMessage(count(1));
         updates.verifyNoMoreInteractions();
         verify(failed).close(CloseStatus.SERVER_ERROR);
+    }
+
+    @Test
+    void rejectsOverCapacityAndReusesClosedSlot() throws IOException {
+        try (var delivery = Executors.newVirtualThreadPerTaskExecutor()) {
+            var limited = new PresenceWebSocketHandler(System::nanoTime, 1, delivery);
+            WebSocketSession first = openSession("first");
+            WebSocketSession rejected = openSession("rejected");
+            limited.afterConnectionEstablished(first);
+            limited.afterConnectionEstablished(rejected);
+            verify(rejected).close(CloseStatus.SERVICE_OVERLOAD);
+            limited.afterConnectionClosed(first, CloseStatus.NORMAL);
+            WebSocketSession next = openSession("next");
+            limited.afterConnectionEstablished(next);
+            limited.publishUpdates();
+            verify(next).sendMessage(count(1));
+        }
+    }
+
+    @Test
+    void closesUnexpectedTextAndUpdatesTheCount() throws IOException {
+        WebSocketSession observer = openSession("observer");
+        WebSocketSession sender = openSession("sender");
+        handler.afterConnectionEstablished(observer);
+        handler.afterConnectionEstablished(sender);
+        handler.publishUpdates();
+        handler.handleTextMessage(sender, new TextMessage("hello"));
+        handler.publishUpdates();
+        verify(sender).close(CloseStatus.POLICY_VIOLATION);
+        verify(observer).sendMessage(count(1));
     }
 
     private static WebSocketSession openSession(String id) {

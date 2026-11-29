@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 const reconnectDelay = 3_000
+const maxReconnectDelay = 24_000
 const messageTimeout = 35_000
 const visitorIdKey = 'archive-presence-visitor-id'
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -37,6 +38,7 @@ export function ArchivePresence({ hidden }: { hidden: boolean }) {
     let connectedVisitorId: string | undefined
     let connectTimer: number | undefined
     let messageTimer: number | undefined
+    let retryDelay = reconnectDelay
 
     function scheduleConnect(delay: number) {
       if (socket || connectTimer !== undefined) return
@@ -55,7 +57,8 @@ export function ArchivePresence({ hidden }: { hidden: boolean }) {
         if (socket !== connection) return
         disconnect()
         setCount(null)
-        scheduleConnect(reconnectDelay)
+        scheduleConnect(retryDelay + Math.random() * 1_000)
+        retryDelay = Math.min(retryDelay * 2, maxReconnectDelay)
       }
 
       function watchForMessage() {
@@ -64,11 +67,12 @@ export function ArchivePresence({ hidden }: { hidden: boolean }) {
       }
 
       connection.onmessage = ({ data }) => {
-        if (socket !== connection || typeof data !== 'string') return
+        if (socket !== connection || typeof data !== 'string' || data.length > 256) return
         try {
           const message: { activeConnections?: unknown } | null = JSON.parse(data)
           const next = message?.activeConnections
           if (typeof next === 'number' && Number.isSafeInteger(next) && next >= 0) {
+            retryDelay = reconnectDelay
             setCount(next)
             watchForMessage()
           }

@@ -12,12 +12,12 @@
 
 | 현재 기술 | 버전 |
 | --- | --- |
-| React / React Router DOM | 19.3.1 / 7.9.6 |
+| React / React Router DOM | 19.3.1 / 7.18.7 |
 | TypeScript / Vite | 5.9.3 / 8.3.8 |
 | Vite React 플러그인 / ESLint | 6.3.0 / 9.39.1 |
 | 개발용 컨테이너 Node.js | 24.22.3 LTS (Debian Bookworm Slim) |
 | 백엔드 Java / Spring Boot | 21 / 3.5.16 |
-| 데이터베이스 | MySQL 8.4 |
+| 데이터베이스 | MySQL 8.4.13.1 |
 
 ## Windows 및 Mac 실행 방법
 
@@ -30,6 +30,18 @@ docker compose logs backend
 ```
 
 브라우저에서 [프론트엔드](http://127.0.0.1:5173)에 접속합니다. 다른 호스트 포트가 필요하면 `.env`에서 `FRONTEND_PORT` 또는 `API_PORT`를 설정하고 `docker compose up -d --wait`를 다시 실행합니다. Vite의 파일 변경 자동 반영이 필요할 때는 `VITE_USE_POLLING`을 설정할 수 있습니다. 프론트엔드를 호스트에서 `npm run dev`로 실행하면 `http://127.0.0.1:8080`의 API에 연결합니다. 호스트의 API 포트를 바꾼 경우 프론트엔드 실행 환경에 `PRESIDENT_API_TARGET`을 지정합니다.
+
+### 운영 구성의 로컬 검증
+
+`.env.production.example`을 `.env.production`으로 복사하고 서로 다른 새 비밀번호 세 개를 설정합니다. `MYSQL_READER_PASSWORD`는 32~64자리의 난수 16진수 문자열로 생성합니다. `MYSQL_USER`는 마이그레이션 계정이며 기본값은 `archive_migrator`입니다. API는 `archive_reader`를 사용합니다.
+
+```sh
+docker compose --env-file .env.production -p president-prod -f compose.production.yaml up -d --build --wait
+```
+
+기본 로컬 주소는 `http://127.0.0.1:8088`입니다. 운영 구성은 빌드한 React 파일을 Nginx에서 제공하고 Spring Boot와 MySQL은 Docker 네트워크에 둡니다. 별도 `migrate` 작업에서 Flyway를 실행하고 API는 초기화 후 읽기 권한만 사용합니다. 개발과 운영의 Compose 프로젝트 이름과 볼륨을 분리합니다. 새 운영 볼륨을 초기화할 때만 MySQL 스크립트가 읽기 계정을 생성합니다. 기존 볼륨을 옮길 때는 백업을 검증하고 읽기 계정을 별도로 마련합니다. 운영 암호나 계정 설정을 공유하기 전에는 출력에서 실제 값을 제거합니다.
+
+Mac mini에서 공개 서비스로 운영할 때는 `ARCHIVE_ORIGIN`에 끝 슬래시 없는 공식 HTTPS Origin을 지정하고, Cloudflare Tunnel을 로컬 Nginx 주소에 연결합니다. 공개 DNS, HTTPS 리디렉션과 HSTS, WSS 업그레이드, 터널 비밀·서비스 계정, 모니터링, 볼륨 백업과 복구는 운영 서버에서 검증해야 합니다. 초상과 사건 자료의 이용·표시 조건은 배포 전에 확인합니다.
 
 ```sh
 docker compose exec frontend npm run build
