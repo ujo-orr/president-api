@@ -15,6 +15,9 @@ CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
 FROM development AS static-build
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS production
+FROM ghcr.io/nginx/nginx-unprivileged:1.30.8-alpine@sha256:00dd7b9d89a7683b2681184cbaa9535aa98d93d3a138ddd9ad323a16f000e35c AS production
+USER 0
+RUN apk add --no-cache 'zlib>=1.4-r0'
+USER 101
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=static-build /app/dist/ /usr/share/nginx/html/
