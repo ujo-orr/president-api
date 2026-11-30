@@ -16,7 +16,8 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp package
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-RUN addgroup -S archive && adduser -S -G archive archive
+RUN apk add --no-cache 'libexpat>=2.11.0-r0' 'zlib>=1.4-r0' \
+    && addgroup -S archive && adduser -S -G archive archive
 COPY --from=build /build/target/archive-api.jar ./archive-api.jar
 USER archive
 EXPOSE 8080

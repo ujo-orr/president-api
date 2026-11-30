@@ -6,7 +6,7 @@ import { ChronologySkeleton, EvidenceSkeleton, PresidentPageSkeleton } from './A
 import { ArchivePresence } from './ArchivePresence'
 import { PresidentSources } from './PresidentSources'
 
-export const archiveNotice = '본 웹 페이지의 평가는 공공데이터와 역사적 기록을 바탕으로 AI를 활용하여 산출하였으며, 평가 기준과 자료의 선정에 따라 해석이 달라질 수 있습니다.'
+export const archiveNotice = '해당 웹 페이지는 공공데이터를 최대한 활용하였으나, 점수를 매기는 과정에서 제작자의 주관이 들어갑니다.'
 
 export function Arrow({ direction = 'right' }: { direction?: 'right' | 'down' | 'left' }) {
   return (

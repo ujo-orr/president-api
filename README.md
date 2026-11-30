@@ -4,6 +4,8 @@
 
 ## 현재 개발 단계
 
+챕터 13 / 13에서 Mac mini ARM64 운영 이미지를 빌드하고 MySQL 마이그레이션과 읽기 권한, Nginx, 대통령 13명의 API 및 브라우저 화면을 로컬에서 검증했습니다. 운영 데이터의 백업과 격리 복원도 확인했습니다. 공개 배포는 보안 및 자료 공개 조건의 확인이 남아 있습니다.
+
 챕터 9 / 13에서 기존 재임 사건, 평가, 점수와 연간 통계를 검증해 MySQL에 저장했습니다. 확인된 결측 관측은 출처가 있는 별도 계열로 보존합니다.
 
 챕터 8 / 13에서 대통령 13명의 프로필을 MySQL로 옮기고 Spring Boot REST API를 연대기, 상세, 평가 근거 화면에 연결했습니다. 상세 페이지에서 육각형 레이더 차트의 6개 분야 점수와 흥망성쇠 기록을 볼 수 있습니다.
@@ -17,7 +19,7 @@
 | Vite React 플러그인 / ESLint | 6.3.0 / 9.39.1 |
 | 개발용 컨테이너 Node.js | 24.22.3 LTS (Debian Bookworm Slim) |
 | 백엔드 Java / Spring Boot | 21 / 3.5.16 |
-| 데이터베이스 | MySQL 8.4.13.1 |
+| 데이터베이스 / 운영 웹 서버 | MySQL 8.4.13.1 / Nginx 1.30.8 |
 
 ## Windows 및 Mac 실행 방법
 
@@ -35,11 +37,15 @@ docker compose logs backend
 
 `.env.production.example`을 `.env.production`으로 복사하고 서로 다른 새 비밀번호 세 개를 설정합니다. `MYSQL_READER_PASSWORD`는 32~64자리의 난수 16진수 문자열로 생성합니다. `MYSQL_USER`는 마이그레이션 계정이며 기본값은 `archive_migrator`입니다. API는 `archive_reader`를 사용합니다.
 
+Cloudflare Tunnel의 연결 대상이 `http://127.0.0.1:8088`이면 로컬 검증에는 아래처럼 별도 루프백 포트를 사용합니다. 브라우저에서 `http://127.0.0.1:18088`을 엽니다.
+
 ```sh
-docker compose --env-file .env.production -p president-prod -f compose.production.yaml up -d --build --wait
+ARCHIVE_PORT=18088 ARCHIVE_ORIGIN=http://127.0.0.1:18088 \
+  docker compose --env-file .env.production -p president-prod -f compose.production.yaml up -d --build --wait
+docker compose --env-file .env.production -p president-prod -f compose.production.yaml stop
 ```
 
-기본 로컬 주소는 `http://127.0.0.1:8088`입니다. 운영 구성은 빌드한 React 파일을 Nginx에서 제공하고 Spring Boot와 MySQL은 Docker 네트워크에 둡니다. 별도 `migrate` 작업에서 Flyway를 실행하고 API는 초기화 후 읽기 권한만 사용합니다. 개발과 운영의 Compose 프로젝트 이름과 볼륨을 분리합니다. 새 운영 볼륨을 초기화할 때만 MySQL 스크립트가 읽기 계정을 생성합니다. 기존 볼륨을 옮길 때는 백업을 검증하고 읽기 계정을 별도로 마련합니다. 운영 암호나 계정 설정을 공유하기 전에는 출력에서 실제 값을 제거합니다.
+운영 구성은 빌드한 React 파일을 Nginx에서 제공하고 Spring Boot와 MySQL은 Docker 네트워크에 둡니다. 별도 `migrate` 작업에서 Flyway를 실행하고 API는 초기화 후 읽기 권한만 사용합니다. 운영 MySQL 이미지는 읽기 계정 초기화 스크립트를 포함하며, 새 볼륨을 초기화할 때 스크립트가 실행됩니다. 기존 볼륨을 옮길 때는 백업을 검증하고 읽기 계정을 별도로 마련합니다. 개발과 운영의 Compose 프로젝트 이름과 볼륨을 분리합니다.
 
 Mac mini에서 공개 서비스로 운영할 때는 `ARCHIVE_ORIGIN`에 끝 슬래시 없는 공식 HTTPS Origin을 지정하고, Cloudflare Tunnel을 로컬 Nginx 주소에 연결합니다. 공개 DNS, HTTPS 리디렉션과 HSTS, WSS 업그레이드, 터널 비밀·서비스 계정, 모니터링, 볼륨 백업과 복구는 운영 서버에서 검증해야 합니다. 초상과 사건 자료의 이용·표시 조건은 배포 전에 확인합니다.
 

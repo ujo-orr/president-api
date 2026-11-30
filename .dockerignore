@@ -39,6 +39,11 @@ data/*
 !backend/src/**
 !deploy/
 !deploy/nginx.conf
+!deploy/mysql.Dockerfile
+!deploy/mysql-reader.sh
+**/node_modules
+frontend/dist
+backend/target
 **/.env*
 **/.npmrc
 **/.aws
